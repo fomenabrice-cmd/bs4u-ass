@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Flag,
   Globe,
@@ -60,6 +60,10 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   const [contactOpen, setContactOpen] = useState(false);
   const [quoteOpen, setQuoteOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [enrollOpen, setEnrollOpen] = useState(false);
+  const [enrolling, setEnrolling] = useState(false);
+  const [enrollRef, setEnrollRef] = useState<string | null>(null);
+  const enrollIdempotencyKey = useRef<string>('');
 
   const [senderName, setSenderName] = useState(currentUser?.fullName || '');
   const [senderEmail, setSenderEmail] = useState(currentUser?.email || '');
@@ -84,6 +88,8 @@ export const DetailModal: React.FC<DetailModalProps> = ({
     setContactOpen(false);
     setQuoteOpen(false);
     setReportOpen(false);
+    setEnrollOpen(false);
+    setEnrollRef(null);
     setStatusMsg(null);
     setSenderName(currentUser?.fullName || '');
     setSenderEmail(currentUser?.email || '');
@@ -207,6 +213,32 @@ export const DetailModal: React.FC<DetailModalProps> = ({
     }
   };
 
+  const handleEnroll = async () => {
+    if (!currentUser) {
+      setStatusMsg({ type: 'err', text: 'Connectez-vous pour vous inscrire à cette offre.' });
+      setEnrollOpen(false);
+      return;
+    }
+    if (item?.type !== 'service') return;
+    setEnrolling(true);
+    setStatusMsg(null);
+    try {
+      const offerType = (item.data as any).offerType ?? 'service';
+      const result = await api.enroll({
+        offerId: item.data.id,
+        offerType,
+        idempotencyKey: enrollIdempotencyKey.current,
+      });
+      setEnrollRef(result.reference);
+      setEnrollOpen(false);
+      setStatusMsg({ type: 'ok', text: `Inscription confirmée — Référence : ${result.reference}` });
+    } catch (err: any) {
+      setStatusMsg({ type: 'err', text: err.message });
+    } finally {
+      setEnrolling(false);
+    }
+  };
+
   const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUser) {
@@ -317,7 +349,21 @@ export const DetailModal: React.FC<DetailModalProps> = ({
 
               {/* Action buttons */}
               <div className="mt-4 space-y-2.5">
-                {item.type === 'service' && (
+                {item.type === 'service' && (item.data as any).offerType && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      enrollIdempotencyKey.current = `${currentUser?.id ?? 'anon'}:${item.data.id}:${Date.now().toString(36)}`;
+                      setEnrollOpen((prev) => !prev);
+                      setQuoteOpen(false);
+                      setContactOpen(false);
+                    }}
+                    className="w-full rounded-lg bg-emerald-700 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800"
+                  >
+                    {enrollRef ? `✓ Inscrit — Réf. ${enrollRef}` : 'S\'inscrire à cette offre'}
+                  </button>
+                )}
+                {item.type === 'service' && !(item.data as any).offerType && (
                   <button
                     type="button"
                     onClick={() => {
@@ -640,6 +686,44 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                     Envoyer le message
                   </button>
                 </form>
+              )}
+
+              {/* Enrollment Form */}
+              {enrollOpen && item.type === 'service' && (
+                <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
+                  <h3 className="text-sm font-semibold text-emerald-900">
+                    {(item.data as any).offerType === 'training' ? 'S\'inscrire à la formation' : 'Souscrire à ce service'}
+                  </h3>
+                  <div className="rounded-lg border border-emerald-100 bg-white p-3 text-sm">
+                    <p className="font-semibold text-slate-900">{item.data.name}</p>
+                    <p className="mt-1 text-xs text-slate-600">
+                      Prestataire : {item.data.businessName || item.data.provider.fullName}
+                    </p>
+                    <p className="mt-1 font-mono-num font-bold text-emerald-800">
+                      {item.data.priceFcfa ? item.data.priceFcfa.toLocaleString('fr-FR') + ' FCFA' : 'Gratuit'}
+                    </p>
+                    {(item.data as any).durationHours && (
+                      <p className="mt-1 text-xs text-slate-500">Durée : {(item.data as any).durationHours} h</p>
+                    )}
+                  </div>
+                  {!currentUser ? (
+                    <p className="text-sm text-amber-800 font-medium">
+                      Connectez-vous pour confirmer votre inscription.
+                    </p>
+                  ) : (
+                    <p className="text-xs text-slate-600">
+                      Votre inscription sera enregistrée au nom de <strong>{currentUser.fullName}</strong> ({currentUser.email}).
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleEnroll}
+                    disabled={enrolling || !currentUser}
+                    className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {enrolling ? 'Enregistrement…' : 'Confirmer l\'inscription'}
+                  </button>
+                </div>
               )}
 
               {/* Quote Form */}

@@ -216,11 +216,13 @@ export const ServicesCatalogView: React.FC<
   const [modality, setModality] = useState<ServiceModality | ''>('');
   const [location, setLocation] = useState('');
   const [bs4uOnly, setBs4uOnly] = useState(false);
+  const [offerType, setOfferType] = useState<'training' | 'service' | ''>('');
 
-  const filtered = useMemo(
-    () => filterServices(services, { query, category, modality, location, bs4uOnly }),
-    [services, query, category, modality, location, bs4uOnly]
-  );
+  const filtered = useMemo(() => {
+    let items = filterServices(services, { query, category, modality, location, bs4uOnly });
+    if (offerType) items = items.filter((s) => (s as any).offerType === offerType);
+    return items;
+  }, [services, query, category, modality, location, bs4uOnly, offerType]);
 
   const isFav = (id: string) => favorites.some((f) => f.targetType === 'service' && f.targetId === id);
 
@@ -228,9 +230,9 @@ export const ServicesCatalogView: React.FC<
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-6 sm:flex-row sm:items-end">
         <div>
-          <h1 className="font-display text-3xl font-bold text-slate-900">Marketplace Services</h1>
+          <h1 className="font-display text-3xl font-bold text-slate-900">Formations &amp; Services</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Sollicitez des prestataires qualifiés ou demandez un devis sur mesure.
+            Inscrivez-vous à une formation BS4U ou sollicitez un prestataire qualifié.
           </p>
         </div>
         <button
@@ -287,17 +289,35 @@ export const ServicesCatalogView: React.FC<
       </div>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
-        <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-slate-700">
-          <input
-            type="checkbox"
-            checked={bs4uOnly}
-            onChange={(e) => setBs4uOnly(e.target.checked)}
-            className="h-4 w-4 rounded border-slate-300 text-emerald-700"
-          />
-          Prestataires « Membre BS4U » uniquement
-        </label>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="inline-flex overflow-hidden rounded-lg border border-slate-200 text-xs font-semibold">
+            {(['', 'training', 'service'] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => setOfferType(v)}
+                className={`px-3 py-1.5 transition-colors ${
+                  offerType === v
+                    ? 'bg-emerald-700 text-white'
+                    : 'bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {v === '' ? 'Tout' : v === 'training' ? 'Formations' : 'Services'}
+              </button>
+            ))}
+          </div>
+          <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-slate-700">
+            <input
+              type="checkbox"
+              checked={bs4uOnly}
+              onChange={(e) => setBs4uOnly(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 text-emerald-700"
+            />
+            Membres BS4U uniquement
+          </label>
+        </div>
         <span className="font-mono-num text-xs text-slate-500">
-          {filtered.length} service{filtered.length > 1 ? 's' : ''}
+          {filtered.length} offre{filtered.length > 1 ? 's' : ''}
         </span>
       </div>
 

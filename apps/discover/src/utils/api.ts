@@ -150,6 +150,49 @@ function mapBusiness(row: {
   };
 }
 
+function mapOffering(row: {
+  id: string; offer_type: string; organization_id: string;
+  title: string; description: string | null; category: string;
+  price: number; currency: string; cover_url: string | null;
+  duration_hours: number | null;
+  created_at: string; org_name: string; org_city: string | null; org_logo: string | null;
+}): EnrichedService {
+  return {
+    id: row.id,
+    providerId: row.organization_id,
+    name: row.title,
+    description: row.description ?? '',
+    category: row.category,
+    images: row.cover_url ? [row.cover_url] : [],
+    pricingMode: 'fixed',
+    priceFcfa: row.price,
+    interventionZone: '',
+    modality: 'Les deux',
+    availability: 'Disponible',
+    deliveryDelay: '',
+    status: 'active',
+    isFeatured: false,
+    isSponsored: false,
+    viewsCount: 0,
+    createdAt: row.created_at,
+    updatedAt: row.created_at,
+    provider: {
+      id: row.organization_id,
+      fullName: row.org_name,
+      location: row.org_city ?? '',
+      avatarUrl: row.org_logo ?? undefined,
+      roles: ['business'],
+      isBs4uMember: false,
+      isVerifiedProfessional: false,
+      badges: [],
+      createdAt: row.created_at,
+    },
+    businessName: row.org_name,
+    offerType: row.offer_type as 'training' | 'service',
+    durationHours: row.duration_hours ?? undefined,
+  };
+}
+
 // ── static fallbacks (used before discover tables are created) ──
 
 const STATIC_PRICING: PricingTier[] = [
@@ -211,6 +254,14 @@ export const api = {
       .select('*');
 
     if (profErr) console.warn('[discover] profiles:', profErr.message);
+
+    // Catalogue formations + services publiés (v_discover_offerings)
+    const { data: rawOfferings, error: offErr } = await supabase
+      .from('v_discover_offerings')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (offErr) console.warn('[discover] offerings:', offErr.message);
 
     // Tables discover (créées par migration 059) — fallback si absentes
     const { data: rawAnn }     = await supabase.from('discover_announcements').select('*').eq('is_active', true);
@@ -302,7 +353,7 @@ export const api = {
 
     return {
       products,
-      services: [],     // à implémenter quand les prestations auront des données
+      services: (rawOfferings ?? []).map(mapOffering),
       talents: [],      // à implémenter avec les profils talents
       businesses,
       publicProfiles,
@@ -395,6 +446,66 @@ export const api = {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return null;
     return buildSelfUser(user).user;
+  },
+
+  // shortcut: view tracking not wired; add analytics table when needed
+  async trackView(_type: string, _id: string): Promise<void> {},
+
+  async enroll(params: {
+    offerId: string;
+    offerType: 'training' | 'service';
+    idempotencyKey: string;
+  }): Promise<{ reference: string }> {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) throw new Error('Connexion requise pour s\'inscrire.');
+
+    // Validation backend : offre publiée + récupération du vrai prix et org
+    const table = params.offerType === 'training' ? 'trainings' : 'service_offerings';
+    const { data: offer, error: offerErr } = await supabase
+      .from(table)
+      .select('id, price, status, organization_id')
+      .eq('id', params.offerId)
+      .eq('status', 'published')
+      .is('deleted_at', null)
+      .maybeSingle();
+
+    if (offerErr || !offer) throw new Error('Offre non disponible ou clôturée.');
+
+    const { data, error } = await supabase
+      .from('offer_enrollments')
+      .insert({
+        offer_id: params.offerId,
+        offer_type: params.offerType,
+        organization_id: (offer as any).organization_id,
+        user_id: user.id,
+        subscriber_name: (user.user_metadata?.['full_name'] as string) ?? '',
+        subscriber_email: user.email ?? '',
+        price_at_enrollment: (offer as any).price,
+        currency: 'XAF',
+        idempotency_key: params.idempotencyKey,
+      })
+      .select('reference')
+      .single();
+
+    if (error) {
+      if (error.code === '23505') throw new Error('Inscription déjà enregistrée pour cette offre.');
+      throw new Error(error.message);
+    }
+
+    return { reference: (data as any).reference as string };
+  },
+
+  async sendInquiry(_p: unknown): Promise<void> {
+    throw new Error('Messagerie à venir dans une prochaine mise à jour.');
+  },
+  async requestQuote(_p: unknown): Promise<void> {
+    throw new Error('Demande de devis à venir dans une prochaine mise à jour.');
+  },
+  async createReview(_p: unknown): Promise<void> {
+    throw new Error('Avis à venir dans une prochaine mise à jour.');
+  },
+  async submitReport(_p: unknown): Promise<void> {
+    throw new Error('Signalement à venir dans une prochaine mise à jour.');
   },
 };
 

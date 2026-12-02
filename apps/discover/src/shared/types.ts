@@ -418,6 +418,8 @@ export interface EnrichedProduct extends Product {
 export interface EnrichedService extends Service {
   provider: PublicProfileSummary;
   businessName?: string;
+  offerType?: 'training' | 'service';
+  durationHours?: number;
 }
 
 export interface EnrichedTalent extends TalentProfile {
