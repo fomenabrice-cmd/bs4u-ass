@@ -68,8 +68,8 @@ export function SignupPage() {
   useEffect(() => {
     if (mode === "join" && joinSub === "browse" && orgs.length === 0) {
       setOrgsLoading(true);
-      supabase.from("organizations").select("id,name,slug,city").order("name")
-        .then(({ data }) => { setOrgs(data ?? []); setOrgsLoading(false); });
+      supabase.rpc("list_public_orgs")
+        .then(({ data }) => { setOrgs((data ?? []) as Org[]); setOrgsLoading(false); });
     }
   }, [mode, joinSub]);
 

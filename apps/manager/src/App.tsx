@@ -3,6 +3,7 @@ import { Suspense, lazy } from "react";
 import { AppShell } from "./components/layout/AppShell";
 import { LoginPage } from "./pages/LoginPage";
 import { SignupPage } from "./pages/SignupPage";
+import { PendingApprovalGate } from "./pages/PendingApprovalGate";
 import { useAuth } from "./hooks/useAuth";
 import { LoadingScreen } from "./components/ui/LoadingScreen";
 
@@ -14,16 +15,12 @@ const ClientDetail = lazy(() => import("./pages/clients/ClientDetail").then((m) 
 const OrdersList = lazy(() => import("./pages/orders/OrdersList").then((m) => ({ default: m.OrdersList })));
 const OrderNew = lazy(() => import("./pages/orders/OrderNew").then((m) => ({ default: m.OrderNew })));
 const OrderDetail = lazy(() => import("./pages/orders/OrderDetail").then((m) => ({ default: m.OrderDetail })));
-const PrintQueue = lazy(() => import("./pages/print/PrintQueue").then((m) => ({ default: m.PrintQueue })));
-const PrintCalculator = lazy(() => import("./pages/print/PrintCalculator").then((m) => ({ default: m.PrintCalculator })));
 const POS = lazy(() => import("./pages/pos/POS").then((m) => ({ default: m.POS })));
 const CashSession = lazy(() => import("./pages/cash/CashSession").then((m) => ({ default: m.CashSession })));
 const CashHistory = lazy(() => import("./pages/cash/CashHistory").then((m) => ({ default: m.CashHistory })));
 const Comptes     = lazy(() => import("./pages/cash/Comptes").then((m) => ({ default: m.Comptes })));
 const MomoBoard = lazy(() => import("./pages/momo/MomoBoard").then((m) => ({ default: m.MomoBoard })));
 const MomoEntry = lazy(() => import("./pages/momo/MomoEntry").then((m) => ({ default: m.MomoEntry })));
-const SecretariatList = lazy(() => import("./pages/secretariat/SecretariatList").then((m) => ({ default: m.SecretariatList })));
-const DocumentEditor = lazy(() => import("./pages/secretariat/DocumentEditor").then((m) => ({ default: m.DocumentEditor })));
 const StockDashboard = lazy(() => import("./pages/stock/StockDashboard").then((m) => ({ default: m.StockDashboard })));
 const FinanceInvoices = lazy(() => import("./pages/finance/FinanceInvoices").then((m) => ({ default: m.FinanceInvoices })));
 const FinanceDashboard = lazy(() => import("./pages/finance/FinanceDashboard").then((m) => ({ default: m.FinanceDashboard })));
@@ -57,9 +54,10 @@ const ProfilPage  = lazy(() => import("./pages/ProfilPage").then((m) => ({ defau
 const PreferencesPage = lazy(() => import("./pages/PreferencesPage").then((m) => ({ default: m.PreferencesPage })));
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, isPending, loading } = useAuth();
   if (loading) return <LoadingScreen />;
   if (!isAuthenticated) return <Navigate to="/connexion" replace />;
+  if (isPending) return <PendingApprovalGate />;
   return <>{children}</>;
 }
 
@@ -91,16 +89,12 @@ export default function App() {
           <Route path="commandes" element={<OrdersList />} />
           <Route path="commandes/nouvelle" element={<OrderNew />} />
           <Route path="commandes/:id" element={<OrderDetail />} />
-          <Route path="impression" element={<PrintQueue />} />
-          <Route path="impression/calculateur" element={<PrintCalculator />} />
           <Route path="vente" element={<POS />} />
           <Route path="caisse" element={<CashSession />} />
           <Route path="caisse/historique" element={<CashHistory />} />
           <Route path="comptes" element={<Comptes />} />
           <Route path="mobile-money" element={<MomoBoard />} />
           <Route path="mobile-money/nouvelle" element={<MomoEntry />} />
-          <Route path="secretariat" element={<SecretariatList />} />
-          <Route path="secretariat/:id" element={<DocumentEditor />} />
           <Route path="stocks" element={<StockDashboard />} />
           <Route path="finance" element={<FinanceDashboard />} />
           <Route path="finance/marges" element={<FinanceMargins />} />

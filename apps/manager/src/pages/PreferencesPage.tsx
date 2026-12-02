@@ -162,14 +162,17 @@ function AddBtn({ onClick, label }: { onClick: () => void; label: string }) {
 
 const ROLE_ORDER: Role[] = ["super_admin", "admin", "manager", "secretary", "accountant", "member", "viewer", "discover"];
 
+type PendingReq = { id: string; user_id: string; full_name: string | null; email: string | null; role_requested: string | null; created_at: string };
+
 function MembresTab({ orgId }: { orgId: string }) {
   const [members, setMembers] = useState<Member[]>([]);
   const [loading, setLoading] = useState(true);
   const [editId, setEditId] = useState<string | null>(null);
   const [editRole, setEditRole] = useState<Role>("member");
   const [saving, setSaving] = useState(false);
+  const [pendingReqs, setPendingReqs] = useState<PendingReq[]>([]);
 
-  useEffect(() => { load(); }, [orgId]);
+  useEffect(() => { load(); loadPending(); }, [orgId]);
 
   async function load() {
     setLoading(true);
@@ -196,6 +199,23 @@ function MembresTab({ orgId }: { orgId: string }) {
     setLoading(false);
   }
 
+  async function loadPending() {
+    const { data } = await supabase.from("organization_requests")
+      .select("id, user_id, full_name, email, role_requested, created_at")
+      .eq("organization_id", orgId).eq("status", "pending").order("created_at");
+    setPendingReqs(data ?? []);
+  }
+
+  async function approveReq(id: string) {
+    await supabase.rpc("approve_org_request", { p_request_id: id });
+    loadPending(); load();
+  }
+
+  async function rejectReq(id: string) {
+    await supabase.rpc("reject_org_request", { p_request_id: id });
+    loadPending();
+  }
+
   async function saveRole(roleId: string) {
     setSaving(true);
     await supabase.from("user_roles").update({ role: editRole }).eq("id", roleId);
@@ -217,6 +237,36 @@ function MembresTab({ orgId }: { orgId: string }) {
 
   return (
     <div className="space-y-3">
+      {/* Demandes en attente */}
+      {pendingReqs.length > 0 && (
+        <div className="mb-2">
+          <p className="text-xs font-medium text-amber-600 uppercase tracking-wide mb-2 flex items-center gap-1.5">
+            <Clock className="w-3.5 h-3.5" />{pendingReqs.length} demande{pendingReqs.length !== 1 ? "s" : ""} en attente
+          </p>
+          {pendingReqs.map(req => (
+            <div key={req.id} className="flex items-center gap-3 p-3 bg-amber-50 border border-amber-200 rounded-xl mb-2">
+              <div className="w-9 h-9 rounded-full bg-amber-200 flex items-center justify-center text-xs font-bold text-amber-700 shrink-0">
+                {(req.full_name ?? "?")[0].toUpperCase()}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold text-[#17231C]">{req.full_name ?? "Inconnu"}</p>
+                <p className="text-xs text-[#66736A] truncate">{req.email}{req.role_requested ? ` · ${req.role_requested}` : ""}</p>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button onClick={() => approveReq(req.id)} title="Approuver"
+                  className="p-1.5 bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 transition-colors">
+                  <Check className="w-4 h-4" />
+                </button>
+                <button onClick={() => rejectReq(req.id)} title="Rejeter"
+                  className="p-1.5 bg-red-100 text-red-600 rounded-lg hover:bg-red-200 transition-colors">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          ))}
+          <div className="border-b border-[#E2E8E3] mb-3" />
+        </div>
+      )}
       {/* Compteur */}
       <p className="text-xs font-medium text-[#66736A] uppercase tracking-wide mb-1">
         {members.length} membre{members.length !== 1 ? "s" : ""}
@@ -357,20 +407,22 @@ function CaissesTab({ orgId }: { orgId: string }) {
 
   async function save() {
     if (!form.name.trim()) { setErr("Le nom est requis"); return; }
-    setSaving(true);
+    setSaving(true); setErr("");
+    let error;
     if (editId === "new") {
-      await supabase.from("cash_registers").insert({
+      ({ error } = await supabase.from("cash_registers").insert({
         organization_id: orgId, name: form.name.trim(),
         opening_time: form.opening_time, closing_time: form.closing_time, is_active: true,
         auto_close_enabled: form.auto_close_enabled, auto_close_time: form.auto_close_time,
-      });
+      }));
     } else {
-      await supabase.from("cash_registers").update({
+      ({ error } = await supabase.from("cash_registers").update({
         name: form.name.trim(), opening_time: form.opening_time, closing_time: form.closing_time,
         auto_close_enabled: form.auto_close_enabled, auto_close_time: form.auto_close_time,
-      }).eq("id", editId);
+      }).eq("id", editId));
     }
     setSaving(false);
+    if (error) { setErr("Impossible d'enregistrer la caisse. Vérifiez vos permissions."); return; }
     setEditId(null);
     load();
   }
@@ -565,7 +617,7 @@ function MomoTab({ orgId }: { orgId: string }) {
     if (!form.account_number.trim() || !form.account_name.trim()) {
       setErr("Numéro et nom du compte sont requis"); return;
     }
-    setSaving(true);
+    setSaving(true); setErr("");
     const payload: Record<string, unknown> = {
       provider: form.provider,
       account_number: form.account_number.trim(),
@@ -578,12 +630,14 @@ function MomoTab({ orgId }: { orgId: string }) {
       commission_ref2_amount: form.commission_ref2_amount ? parseInt(form.commission_ref2_amount) : null,
       commission_ref2_fee:    form.commission_ref2_fee    ? parseInt(form.commission_ref2_fee)    : null,
     };
+    let error;
     if (editId === "new") {
-      await supabase.from("mobile_money_accounts").insert({ ...payload, organization_id: orgId, balance: 0, currency: "XAF", is_active: true });
+      ({ error } = await supabase.from("mobile_money_accounts").insert({ ...payload, organization_id: orgId, balance: 0, currency: "XAF", is_active: true }));
     } else {
-      await supabase.from("mobile_money_accounts").update(payload).eq("id", editId);
+      ({ error } = await supabase.from("mobile_money_accounts").update(payload).eq("id", editId));
     }
     setSaving(false);
+    if (error) { setErr("Impossible d'enregistrer le compte Mobile Money. Vérifiez vos permissions."); return; }
     setEditId(null);
     load();
   }

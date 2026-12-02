@@ -2,7 +2,7 @@ import { useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Bell, ShoppingCart, Banknote, Smartphone, FileText,
-  TrendingUp, AlertTriangle, CheckCheck, Loader2,
+  TrendingUp, AlertTriangle, CheckCheck, Loader2, UserPlus,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { fr } from "date-fns/locale";
@@ -20,6 +20,7 @@ interface Props {
 }
 
 function notifIcon(type: string) {
+  if (type === "pending_request") return UserPlus;
   if (type.includes("order") || type.includes("commande")) return ShoppingCart;
   if (type.includes("momo") || type.includes("mobile")) return Smartphone;
   if (type.includes("document")) return FileText;
@@ -29,16 +30,17 @@ function notifIcon(type: string) {
   return Bell;
 }
 
-function getRoute(related_type: string | null, related_id: string | null): string | null {
+function getRoute(related_type: string | null, _related_id: string | null): string | null {
   if (!related_type) return null;
   switch (related_type) {
-    case "order":          return related_id ? `/commandes/${related_id}` : "/commandes";
+    case "pending_request": return "/parametres-locaux";
+    case "order":          return _related_id ? `/commandes/${_related_id}` : "/commandes";
     case "invoice":        return "/finance/factures";
     case "payment":        return "/finance/encaissements";
     case "momo_operation": return "/mobile-money";
-    case "document":       return related_id ? `/secretariat/${related_id}` : "/secretariat";
-    case "contact":        return related_id ? `/clients/${related_id}` : "/clients";
-    case "product":        return related_id ? `/produits/${related_id}` : "/produits";
+    case "document":       return _related_id ? `/secretariat/${_related_id}` : "/secretariat";
+    case "contact":        return _related_id ? `/clients/${_related_id}` : "/clients";
+    case "product":        return _related_id ? `/produits/${_related_id}` : "/produits";
     default:               return null;
   }
 }

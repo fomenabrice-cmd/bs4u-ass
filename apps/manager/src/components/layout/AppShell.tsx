@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef } from "react";
 import { Outlet, NavLink, useNavigate, useLocation } from "react-router-dom";
 import {
-  LayoutDashboard, Users, ShoppingCart, Printer, Store,
+  LayoutDashboard, Users, ShoppingCart, Store,
   Banknote, Smartphone, TrendingUp, GraduationCap, Code2,
   VideoIcon, BarChart3, Menu, X, LogOut, Search, Plus,
   ChevronDown, ChevronRight, Wifi, WifiOff, Settings, UserCircle, Truck, History,
   FileText, PiggyBank, Building2, Calendar, BookOpen, Lock, Download, Target, Zap, Wallet,
+  UserPlus,
   type LucideIcon,
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
@@ -40,13 +41,6 @@ const NAV: NavItem[] = [
       { to: "/fournisseurs", icon: Truck,        label: "Fournisseurs", perm: "contacts.read" },
       { to: "/commandes",    icon: ShoppingCart, label: "Commandes",    perm: "orders.read" },
       { to: "/devis",        icon: BarChart3,    label: "Devis",        perm: "orders.write" },
-    ],
-  },
-  {
-    group: "Production",
-    items: [
-      { to: "/impression", icon: Printer, label: "Impression",  perm: "orders.write" },
-      { to: "/secretariat",icon: Code2,   label: "Secrétariat", perm: "orders.read" },
     ],
   },
   {
@@ -140,7 +134,6 @@ const NEW_ITEMS = [
   { label: "Commande",              icon: ShoppingCart, to: "/commandes/nouvelle" },
   { label: "Vente rapide",          icon: Store,        to: "/vente" },
   { label: "Opération Mobile Money",icon: Smartphone,   to: "/mobile-money/nouvelle" },
-  { label: "Document",              icon: FileText,     to: "/secretariat" },
   { label: "Client",                icon: Users,        to: "/clients" },
 ];
 
@@ -197,6 +190,7 @@ export function AppShell() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [newMenuOpen, setNewMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [toastDismissed, setToastDismissed] = useState(false);
   // null = show all (before load or demo mode); Set = filtered by RBAC
   const [perms, setPerms] = useState<Set<string> | null>(null);
   const newMenuRef = useRef<HTMLDivElement>(null);
@@ -205,6 +199,14 @@ export function AppShell() {
   const location = useLocation();
   const { session, demoUser } = useAuth();
   const { notifications, unreadCount, loading: notifLoading, markAsRead, markAllAsRead } = useNotifications();
+
+  const pendingRequestNotifs = notifications.filter(n => n.type === "pending_request" && !n.is_read);
+  // Reset toast only when count increases (new request arrived), not on initial load
+  const prevPendingCount = useRef(pendingRequestNotifs.length);
+  useEffect(() => {
+    if (pendingRequestNotifs.length > prevPendingCount.current) setToastDismissed(false);
+    prevPendingCount.current = pendingRequestNotifs.length;
+  }, [pendingRequestNotifs.length]);
 
   // Fermer le drawer mobile à chaque navigation
   useEffect(() => { setMobileOpen(false); }, [location.pathname]);
@@ -520,6 +522,44 @@ export function AppShell() {
           <Outlet />
         </main>
       </div>
+
+      {/* ===== TOAST DEMANDES D'ADHÉSION ===== */}
+      {!toastDismissed && pendingRequestNotifs.length > 0 && (
+        <div className="fixed bottom-5 right-5 z-50 w-80 bg-white rounded-2xl shadow-xl border border-amber-200 p-4 animate-in slide-in-from-bottom-4 duration-300">
+          <div className="flex items-start gap-3">
+            <div className="mt-0.5 w-9 h-9 rounded-full bg-amber-50 flex items-center justify-center shrink-0">
+              <UserPlus className="w-4 h-4 text-amber-600" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold text-[#17231C]">
+                {pendingRequestNotifs.length === 1
+                  ? "1 demande d'adhésion en attente"
+                  : `${pendingRequestNotifs.length} demandes d'adhésion en attente`}
+              </p>
+              <p className="text-xs text-[#66736A] mt-0.5 line-clamp-2">
+                {pendingRequestNotifs[0]?.body ?? "Un utilisateur demande à rejoindre votre agence."}
+              </p>
+              <div className="flex gap-2 mt-3">
+                <button
+                  onClick={() => { navigate("/parametres-locaux"); setToastDismissed(true); }}
+                  className="flex-1 text-xs font-semibold bg-[#075B32] text-white py-2 rounded-lg hover:bg-[#063A22] transition-colors"
+                >
+                  Ouvrir
+                </button>
+                <button
+                  onClick={async () => {
+                    setToastDismissed(true);
+                    await Promise.all(pendingRequestNotifs.map(n => markAsRead(n.id)));
+                  }}
+                  className="flex-1 text-xs font-medium text-[#66736A] bg-[#F5F7F5] py-2 rounded-lg hover:bg-[#E2E8E3] transition-colors"
+                >
+                  Masquer
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

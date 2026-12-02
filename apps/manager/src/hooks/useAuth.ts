@@ -21,6 +21,7 @@ interface AuthState {
   session: Session | null;
   demoUser: DemoUser | null;
   isAuthenticated: boolean;
+  isPending: boolean;
   loading: boolean;
 }
 
@@ -28,24 +29,35 @@ export function useAuth(): AuthState {
   const [session, setSession] = useState<Session | null>(null);
   const [demoUser, setDemoUser] = useState<DemoUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [hasActiveRole, setHasActiveRole] = useState<boolean | null>(null);
+
+  async function checkRole(s: Session | null) {
+    if (!s) { setHasActiveRole(null); return; }
+    const { data } = await supabase.from("user_roles").select("id").eq("is_active", true).limit(1).maybeSingle();
+    setHasActiveRole(!!data);
+  }
 
   useEffect(() => {
-    // Check demo session first (no network needed)
     const demo = readDemoSession();
     if (demo) { setDemoUser(demo); setLoading(false); return; }
 
-    supabase.auth.getSession().then(({ data }) => {
+    supabase.auth.getSession().then(async ({ data }) => {
       setSession(data.session);
+      await checkRole(data.session);
       setLoading(false);
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, s) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_e, s) => {
       setSession(s);
       setDemoUser(null);
+      await checkRole(s);
       setLoading(false);
     });
     return () => subscription.unsubscribe();
   }, []);
 
-  return { session, demoUser, isAuthenticated: !!(session || demoUser), loading };
+  const isPending = !!session && !demoUser && hasActiveRole === false;
+  const isLoading = loading || (!!session && !demoUser && hasActiveRole === null);
+
+  return { session, demoUser, isAuthenticated: !!(session || demoUser), isPending, loading: isLoading };
 }
